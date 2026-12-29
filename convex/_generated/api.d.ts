@@ -8,8 +8,58 @@
  * @module
  */
 
-import type { AnyApi, AnyComponents } from "convex/server";
+import type * as automation from "../automation.js";
+import type * as http from "../http.js";
+import type * as lib_access from "../lib/access.js";
+import type * as lib_dates from "../lib/dates.js";
+import type * as lib_notify from "../lib/notify.js";
+import type * as lib_signing from "../lib/signing.js";
+import type * as loans from "../loans.js";
+import type * as tools from "../tools.js";
+import type * as users from "../users.js";
 
-export declare const api: AnyApi;
-export declare const internal: AnyApi;
-export declare const components: AnyComponents;
+import type {
+  ApiFromModules,
+  FilterApi,
+  FunctionReference,
+} from "convex/server";
+
+declare const fullApi: ApiFromModules<{
+  automation: typeof automation;
+  http: typeof http;
+  "lib/access": typeof lib_access;
+  "lib/dates": typeof lib_dates;
+  "lib/notify": typeof lib_notify;
+  "lib/signing": typeof lib_signing;
+  loans: typeof loans;
+  tools: typeof tools;
+  users: typeof users;
+}>;
+
+/**
+ * A utility for referencing Convex functions in your app's public API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = api.myModule.myFunction;
+ * ```
+ */
+export declare const api: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "public">
+>;
+
+/**
+ * A utility for referencing Convex functions in your app's internal API.
+ *
+ * Usage:
+ * ```js
+ * const myFunctionReference = internal.myModule.myFunction;
+ * ```
+ */
+export declare const internal: FilterApi<
+  typeof fullApi,
+  FunctionReference<any, "internal">
+>;
+
+export declare const components: {};
