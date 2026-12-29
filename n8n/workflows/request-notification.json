@@ -1,0 +1,269 @@
+{
+  "id": "lendloopEvents01",
+  "name": "LendLoop: request notification",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "loan-events",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "lendloop-loan-events"
+    },
+    {
+      "id": "signed-message",
+      "name": "Signed message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const h = $json.headers;\nconst timestamp = String(h['x-lendloop-timestamp'] ?? '');\nconst fresh = /^\\d{13}$/.test(timestamp) && Math.abs(Date.now() - Number(timestamp)) < 5 * 60_000;\n// Convex signs `timestamp.path.body`, and body is the output of JSON.stringify.\nreturn { json: { message: `${timestamp}./loan-events.${JSON.stringify($json.body)}`, received: String(h['x-lendloop-signature'] ?? ''), fresh, event: $json.body } };"
+      }
+    },
+    {
+      "id": "compute-signature",
+      "name": "Compute signature",
+      "type": "n8n-nodes-base.crypto",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "action": "hmac",
+        "type": "SHA256",
+        "value": "={{ $json.message }}",
+        "dataPropertyName": "signature",
+        "encoding": "hex"
+      },
+      "credentials": {
+        "crypto": {
+          "id": "lendloopHmac0001",
+          "name": "LendLoop HMAC"
+        }
+      }
+    },
+    {
+      "id": "is-it-from-convex",
+      "name": "Is it from Convex",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "sig",
+              "leftValue": "={{ $json.signature }}",
+              "rightValue": "={{ $json.received }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "fresh",
+              "leftValue": "={{ $json.fresh }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "notify-(mock)",
+      "name": "Notify (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        -100
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const e = $json.event;\nconst text = {\n  'loan.requested': `someone wants to borrow your ${e.toolName} from ${e.startDate} to ${e.endDate}.`,\n  'loan.approved': `you can pick up the ${e.toolName} on ${e.startDate}. Please return it by ${e.endDate}.`,\n  'loan.declined': `your request for the ${e.toolName} was declined.`,\n  'loan.returned': `the ${e.toolName} is marked as returned. Thank you!`,\n}[e.type];\nif (!text) throw new Error(`Unknown event type: ${e.type}`);\n// Swap this node for Email, Slack or Discord. eventId is the key to avoid sending twice.\nreturn { json: { eventId: e.eventId, notification: `${e.recipientName}, ${text}` } };"
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "id": "accepted",
+      "name": "Accepted",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        -100
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true, eventId: $json.eventId }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "not-delivered",
+      "name": "Not delivered",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        20
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false}",
+        "options": {
+          "responseCode": 500
+        }
+      }
+    },
+    {
+      "id": "report-failure",
+      "name": "Report failure",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        20
+      ],
+      "parameters": {
+        "errorMessage": "Notification failed. Convex will retry it."
+      }
+    },
+    {
+      "id": "rejected",
+      "name": "Rejected",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        120
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "{\"ok\":false}",
+        "options": {
+          "responseCode": 401
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Signed message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Signed message": {
+      "main": [
+        [
+          {
+            "node": "Compute signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute signature": {
+      "main": [
+        [
+          {
+            "node": "Is it from Convex",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is it from Convex": {
+      "main": [
+        [
+          {
+            "node": "Notify (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify (mock)": {
+      "main": [
+        [
+          {
+            "node": "Accepted",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Not delivered",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Not delivered": {
+      "main": [
+        [
+          {
+            "node": "Report failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all",
+    "errorWorkflow": "lendloopErrors01"
+  },
+  "active": false
+}

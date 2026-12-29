@@ -46,7 +46,10 @@ export const deliver = internalAction({
         body,
         signal: AbortSignal.timeout(10_000),
       });
+      // n8n can answer 200 even when a run breaks, so only an explicit receipt counts.
+      const receipt = res.ok ? await res.json().catch(() => null) : null;
       if (!res.ok) error = `n8n answered ${res.status}`;
+      else if (receipt?.ok !== true || receipt.eventId !== data.eventId) error = "n8n did not confirm the event";
     } catch (e) {
       error = e instanceof Error ? e.message : "Unknown error";
     }

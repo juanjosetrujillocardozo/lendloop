@@ -27,7 +27,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubEnv("AUTOMATION_SECRET", SECRET);
   vi.stubEnv("N8N_WEBHOOK_URL", "https://n8n.test/webhook/loan-events");
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("ok")));
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => Response.json({ ok: true, eventId: JSON.parse(init.body).eventId })));
 });
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
 
@@ -109,6 +109,14 @@ describe("automation", () => {
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect(fetch).toHaveBeenCalledTimes(5);
     expect(await eve.query(api.automation.failures, {})).toMatchObject([{ attempts: 5, lastError: "n8n answered 503" }]);
+  });
+
+  test("a 200 without a receipt is not a delivery", async () => {
+    vi.mocked(fetch).mockImplementation(async () => new Response(""));
+    const { t, ben, toolId } = await setup();
+    await ben.mutation(api.loans.request, { toolId, startDate: day(1), endDate: day(2) });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await ben.query(api.loans.mine, {}))[0].activity).toMatchObject([{ status: "failed" }]);
   });
 
   test("rejects unsigned, forged, stale and re-routed calls", async () => {

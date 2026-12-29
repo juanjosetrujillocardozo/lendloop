@@ -1,0 +1,49 @@
+{
+  "id": "lendloopErrors01",
+  "name": "LendLoop: automation errors",
+  "nodes": [
+    {
+      "id": "on-error",
+      "name": "On error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "alert-(mock)",
+      "name": "Alert (mock)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// Swap for the team channel. The run itself stays in the n8n execution list.\nreturn { json: { alert: `${$json.workflow?.name} failed at ${$json.execution?.lastNodeExecuted}: ${$json.execution?.error?.message}`, run: $json.execution?.url } };"
+      }
+    }
+  ],
+  "connections": {
+    "On error": {
+      "main": [
+        [
+          {
+            "node": "Alert (mock)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false
+}
